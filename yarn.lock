@@ -3022,7 +3022,7 @@ __metadata:
     eslint-plugin-react-hooks: "npm:^7.1.1"
     eslint-plugin-unicorn: "npm:^80.0.0"
     globals: "npm:^17.14.0"
-    i18next: "npm:27.2.2"
+    i18next: "npm:27.2.10"
     i18next-cli: "npm:^1.91.0"
     i18next-http-backend: "npm:^4.1.0"
     lucide-react: "npm:^1.76.0"
@@ -4410,7 +4410,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next@npm:27.2.2, i18next@npm:^27.0.0":
+"i18next@npm:27.2.10":
+  version: 27.2.10
+  resolution: "i18next@npm:27.2.10"
+  peerDependencies:
+    typescript: ^5 || ^6 || ^7
+  peerDependenciesMeta:
+    typescript:
+      optional: true
+  checksum: 10c0/4430d71b4011f270b4c4fb7824a2fe2f5e91ed769ff2b5e40277927dc5916479941c62f2bcf7628b787771d4e055f54fdafc349e7f639b688af5550a1557f924
+  languageName: node
+  linkType: hard
+
+"i18next@npm:^27.0.0":
   version: 27.2.2
   resolution: "i18next@npm:27.2.2"
   peerDependencies:
@@ -6585,7 +6597,7 @@ __metadata:
     eslint-plugin-react-hooks: "npm:^7.1.1"
     eslint-plugin-unicorn: "npm:^80.0.0"
     globals: "npm:^17.14.0"
-    i18next: "npm:27.2.2"
+    i18next: "npm:27.2.10"
     i18next-browser-languagedetector: "npm:^8.3.1"
     i18next-cli: "npm:^1.91.0"
     i18next-fetch-backend: "npm:^8.0.0"
