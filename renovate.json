@@ -1,6 +1,25 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Weekly PRs, grouped, for releases that are at least 14 days old.",
+    "Vulnerability fixes ignore the schedule, the release age and the groups, and come immediately."
+  ],
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "schedule:earlyMondays"
+  ],
+  "minimumReleaseAge": "14 days",
+  "packageRules": [
+    {
+      "description": "Both templates share one yarn.lock, so one group avoids duplicate PRs and lock file conflicts",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm dependencies"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "GitHub Actions"
+    }
   ]
 }
