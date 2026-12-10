@@ -6,7 +6,7 @@
 #  \__/\__/\_, /\___/_//_/\_,_/_/         It is licensed under Apache License 2.0
 #         /___/                           Please report bugs and contribute back your improvements
 #
-#                                         Version: v4.12.0
+#                                         Version: v6.0.0
 #######  Description  #############
 #
 #  Updates the version which is placed before the `Description` section in bash files (line 8 in this file).
@@ -32,7 +32,7 @@
 set -euo pipefail
 shopt -s inherit_errexit || { echo >&2 "please update to bash 5, see errors above" && exit 1; }
 unset CDPATH
-export TEGONAL_SCRIPTS_VERSION='v4.12.0'
+export TEGONAL_SCRIPTS_VERSION='v6.0.0'
 
 if ! [[ -v dir_of_tegonal_scripts ]]; then
 	dir_of_tegonal_scripts="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null && pwd 2>/dev/null)/.."
@@ -67,16 +67,21 @@ function updateVersionScripts() {
 
 	parseArguments params "$examples" "$TEGONAL_SCRIPTS_VERSION" "$@" || return $?
 	if ! [[ -v directory ]]; then directory="./src"; fi
-	if ! [[ -v additionalPattern ]]; then additionalPattern=""; fi
+	if ! [[ -v additionalPattern ]]; then additionalPattern="$additionalPatternDefaultArg"; fi
 	exitIfNotAllArgumentsSet params "$examples" "$TEGONAL_SCRIPTS_VERSION"
 
 	local where
-	if [[ -f $directory ]]; then
-		where="file $directory"
-	else
+	if [[ -d $directory ]]; then
 		where="directory $directory (and subdirectories)"
+	elif [[ -f $directory ]]; then
+		where="file $directory"
+	elif [[ -e $directory ]]; then
+		die "the given --directory exists but is neither a directory nor a regular file, path was %s" "$directory"
+	else
+		die "the given --directory does not exist, was %s" "$directory"
 	fi
-	echo "set version $version in bash headers in $where"
+
+	logInfo "set version %s in bash headers in %s" "$version" "$where"
 	if [[ -n $additionalPattern ]]; then
 		echo "also going to search for $additionalPattern and replace with \${1}$version\${2}"
 	fi
@@ -84,16 +89,16 @@ function updateVersionScripts() {
 	local script
 	find "$directory" -name "*.sh" -print0 |
 		while read -r -d $'\0' script; do
-			perl -0777 -i \
-				-pe "s/Version:.+(\n[\S\s]+?###)/Version: $version\${1}/g;" \
+			VERSION="$version" perl -0777 -i \
+				-pe 's/Version:.+(\n[\S\s]+?###)/Version: $ENV{VERSION}${1}/g;' \
 				"$script" || returnDying "was not able to update the version in the header of bash files" || return $?
 
 			if [[ -n $additionalPattern ]]; then
-				perl -0777 -i \
-					-pe "s/$additionalPattern/\${1}$version\${2}/g;" \
+				VERSION="$version" ADDITIONAL_PATTERN="$additionalPattern" perl -0777 -i \
+					-pe 's/$ENV{ADDITIONAL_PATTERN}/${1}$ENV{VERSION}${2}/g;' \
 					"$script" || returnDying "error during the additional replacement, see above" || return $?
 			fi
-		done
+		done || return $?
 }
 ${__SOURCED__:+return}
 updateVersionScripts "$@"
