@@ -7,7 +7,7 @@
 #  \__/\__/\_, /\___/_//_/\_,_/_/         It is licensed under Apache License 2.0
 #         /___/                           Please report bugs and contribute back your improvements
 #
-#                                         Version: v4.12.0
+#                                         Version: v6.0.0
 #######  Description  #############
 #
 #  Functions to check declarations
@@ -29,12 +29,14 @@
 #    	local -r fn=$2
 #    	local -r bool=$3
 #    	local -r version=$4
+#    	local -r int=$5
 #
 #    	# resolves arr recursively via recursiveDeclareP and check that is a non-associative array
 #    	checkArgIsArray arr 1          # same as exitIfArgIsNotArray if set -e has an effect on this line
 #    	checkArgIsFunction "$fn" 2     # same as exitIfArgIsNotFunction if set -e has an effect on this line
 #    	checkArgIsBoolean "$bool" 3    # same as exitIfArgIsNotBoolean if set -e has an effect on this line
 #    	checkArgIsVersion "$version" 4 # same as exitIfArgIsNotVersion if set -e has an effect on this line
+#    	checkArgIsInt "$int" 5         # same as exitIfArgIsNotInt if set -e has an effect on this line
 #
 #    	# shellcheck disable=SC2329   # is passed by name to checkArgIsArrayWithTuples
 #    	function describeTriple() {
@@ -107,19 +109,13 @@ function checkArgIsArray() {
 	local -r argNumberOrName=$2
 	shift 2 || traceAndDie "could not shift by 2"
 
-	reg='^declare -a.*'
+	declareARegex='^declare -a.*'
 	local arrayDefinition
 	# we are not failing (with || die...) on this line as the if will fail afterwards
 	arrayDefinition="$(recursiveDeclareP checkArgIsArray_arr)" || traceAndDie "could not get array definition of %s" "${!checkArgIsArray_arr}"
-	if ! [[ $arrayDefinition =~ $reg ]]; then
-		local funcName=${FUNCNAME[1]}
-		if [[ $funcName == "exitIfArgIsNotArray" ]]; then
-			funcName=${FUNCNAME[2]}
-		fi
-		if [[ $funcName == "exitIfArgIsNotArrayOrIsEmpty" ]] ||
-			[[ $funcName == "exitIfArgIsNotArrayOrIsNonEmpty" ]]; then
-			funcName=${FUNCNAME[3]}
-		fi
+	if ! [[ $arrayDefinition =~ $declareARegex ]]; then
+		local funcName
+		funcName=$(getCallerFuncNameButIgnore "exitIfArgIsNotArray" "exitIfArgIsNotArrayOrIsEmpty" "exitIfArgIsNotArrayOrIsNonEmpty")
 		traceAndReturnDying "the passed array \033[0;36m%s\033[0m is broken.\nThe %s argument to %s needs to be a non-associative array, given:\n%s" \
 			"${!checkArgIsArray_arr}" "$argNumberOrName" "$funcName" "$arrayDefinition"
 	fi
@@ -155,35 +151,46 @@ function checkIsInitialisedArray() {
 }
 
 function checkArgIsArrayWithTuples() {
-	if (($# != 5)); then
-		logError "Five arguments need to be passed to checkArgIsArrayWithTuples, given \033[0;36m%s\033[0m\n" "$#"
+	if (($# != 4)) && (($# != 5)); then
+		logError "Four or five arguments need to be passed to checkArgIsArrayWithTuples, given \033[0;36m%s\033[0m\n" "$#"
 		echo >&2 '1: array            name of the array to check'
 		echo >&2 '2: tupleNum         the number of values of each tuple'
 		echo >&2 '3: tupleRepresents  what does the tuple represent (used in error message)'
 		echo >&2 '4: argNumberOrName  what argument do we check (used in error message)'
-		echo >&2 '5: describeTupleFn  function which describes how the tuples are built up'
+		echo >&2 '5: describeTupleFn  (optional) function which describes how the tuples are built up'
 		printStackTrace
 		exit 9
 	fi
 
 	local -rn checkArgIsArrayWithTuples_paramArr=$1
-	local -r tupleNum=$2
+	local -r tupleNumTmp=$2
 	local -r tupleRepresents=$3
 	local -r argNumberOrName=$4
-	local -r describeTupleFn=$5
-	shift 5 || traceAndDie "could not shift by 5"
+	shift 4 || traceAndDie "could not shift by 4"
 
-	exitIfArgIsNotFunction "$describeTupleFn" "$argNumberOrName"
-
-	local funcName=${FUNCNAME[1]}
-	if [[ $funcName == "exitIfArgIsNotArrayWithTuples" ]]; then
-		funcName=${FUNCNAME[2]}
+	exitIfArgIsNotInt "$tupleNumTmp" 2
+	local -ri tupleNum="$tupleNumTmp"
+	if ((tupleNum <= 0)); then
+		traceAndDie "tupleNum must be greater than 0, was %s" "$tupleNum"
 	fi
 
-	local arrayDefinition
+	# shellcheck disable=SC2329	# called by name
+	function checkArgIsArrayWithTuples_noop() {
+		:
+	}
+	local describeTupleFn=checkArgIsArrayWithTuples_noop
+	if (($# == 1)); then
+		describeTupleFn=$1
+		exitIfArgIsNotFunction "$describeTupleFn" "$argNumberOrName"
+	fi
+
+	local funcName
+	funcName=$(getCallerFuncNameButIgnore "exitIfArgIsNotArrayWithTuples")
+
+	local arrayDefinition declareARegex
 	arrayDefinition=$(recursiveDeclareP checkArgIsArrayWithTuples_paramArr) || traceAndDie "could not get array definition of %s" "${!checkArgIsArrayWithTuples_paramArr}"
-	reg='declare -a.*'
-	if ! [[ "$arrayDefinition" =~ $reg ]]; then
+	declareARegex='declare -a.*'
+	if ! [[ "$arrayDefinition" =~ $declareARegex ]]; then
 		logError "the passed array \033[0;36m%s\033[0m is broken" "${!checkArgIsArrayWithTuples_paramArr}"
 		printf >&2 "The %s argument to %s needs to be a non-associative array containing %s, given:\n" "$argNumberOrName" "$funcName" "$tupleRepresents"
 		echo >&2 "$arrayDefinition"
@@ -203,7 +210,7 @@ function checkArgIsArrayWithTuples() {
 		exit 9
 	fi
 
-	if ! ((arrLength % tupleNum == 0)); then
+	if ((arrLength % tupleNum != 0)); then
 		logError "the passed array \033[0;36m%s\033[0m is broken" "${!checkArgIsArrayWithTuples_paramArr}"
 		printf >&2 "The %s argument to %s needs to be an array with %s-tuples containing %s, given:\n" "$argNumberOrName" "$funcName" "$tupleNum" "$tupleRepresents"
 		"$describeTupleFn"
@@ -215,15 +222,15 @@ function checkArgIsArrayWithTuples() {
 
 		local -i i j
 		for ((i = 0; i < arrLength; i += tupleNum)); do
-			local -r length=$((i + tupleNum - 1 < arrLength ? i + tupleNum : arrLength))
+			local length=$((i + tupleNum - 1 < arrLength ? i + tupleNum : arrLength))
 			if ((i + tupleNum - 1 >= arrLength)); then
 				printf >&2 "\033[1;33mleftovers:\033[0m\n"
 			fi
 			for ((j = i; j < length; ++j)); do
 				printf >&2 '"%s" ' "${checkArgIsArrayWithTuples_paramArr[$j]}"
-			done
+			done || return $?
 			printf >&2 "\n"
-		done
+		done || return $?
 		printStackTrace
 		exit 9
 	fi
@@ -242,10 +249,8 @@ function checkArgIsFunction() {
 	if ! declare -F "$name" >/dev/null; then
 		local declareP
 		declareP=$(declare -p "$name" || printf "failure: \033[0;36m%s\033[0m is not a variable\n" "$name")
-		local funcName=${FUNCNAME[1]}
-		if [[ $funcName == "exitIfArgIsNotFunction" ]]; then
-			funcName=${FUNCNAME[2]}
-		fi
+		local funcName
+		funcName=$(getCallerFuncNameButIgnore "exitIfArgIsNotFunction")
 		traceAndReturnDying "the %s argument to %s needs to be a function/command, \033[0;36m%s\033[0m isn't one\nMaybe it is the name of a variable storing the name of a function?\nFollowing the output of: declare -p %s\n%s" \
 			"$argNumberOrName" "$funcName" "$name" "$name" "$declareP"
 	fi
@@ -262,10 +267,9 @@ function checkArgIsBoolean() {
 	parseFnArgs params "$@" || return $?
 
 	if ! [[ $value =~ ^(true|false)$ ]]; then
-		local funcName=${FUNCNAME[1]}
-		if [[ $funcName == "exitIfArgIsNotBoolean" ]]; then
-			funcName=${FUNCNAME[2]}
-		fi
+		local funcName
+		funcName=$(getCallerFuncNameButIgnore "exitIfArgIsNotBoolean")
+
 		traceAndReturnDying "the %s argument to %s needs to be a boolean (either true or false), %s isn't one" \
 			"$argNumberOrName" "$funcName" "$value"
 	fi
@@ -273,6 +277,25 @@ function checkArgIsBoolean() {
 
 function exitIfArgIsNotBoolean() {
 	checkArgIsBoolean "$@" || exit $?
+}
+
+function checkArgIsInt() {
+	local value argNumberOrName
+	# shellcheck disable=SC2034   # is passed by name to parseFnArgs
+	local -ra params=(value argNumberOrName)
+	parseFnArgs params "$@" || return $?
+
+	if ! [[ $value =~ ^-?(0|[1-9][0-9]*)$ ]]; then
+		local funcName
+		funcName=$(getCallerFuncNameButIgnore "exitIfArgIsNotInt")
+
+		traceAndReturnDying "the %s argument to %s needs to be an Int, %s isn't one" \
+			"$argNumberOrName" "$funcName" "$value"
+	fi
+}
+
+function exitIfArgIsNotInt() {
+	checkArgIsInt "$@" || exit $?
 }
 
 function exitIfArgIsNotVersion() {
@@ -289,10 +312,9 @@ function checkArgIsVersion() {
 	parseFnArgs params "$@" || return $?
 
 	if ! [[ "$value" =~ $versionRegex ]]; then
-		local funcName=${FUNCNAME[1]}
-		if [[ $funcName == "exitIfArgIsNotVersion" ]]; then
-			funcName=${FUNCNAME[2]}
-		fi
+		local funcName
+		funcName=$(getCallerFuncNameButIgnore "exitIfArgIsNotVersion")
+
 		traceAndReturnDying "the %s argument to %s needs to match vX.Y.Z(-RC...) was %s" \
 			"$argNumberOrName" "$funcName" "$value"
 	fi
@@ -319,17 +341,15 @@ function exitIfVarsNotAlreadySetBySource() {
 		if ! [[ -v "$varName" ]] || [[ -z ${!varName} ]]; then
 			traceAndDie "looks like \$%s was not defined by %s where this file (%s) was sourced" "$varName" "${BASH_SOURCE[2]:-${BASH_SOURCE[1]}}" "${BASH_SOURCE[0]}"
 		fi
-	done
+	done || return $?
 }
 
 function exitIfVariablesNotDeclared() {
 	for variableName in "$@"; do
-		if ! declare -p "$variableName" 2>/dev/null | grep -q 'declare --'; then
-			logError "you need to \`declare\` (\`local\`) the variable \033[0;36m%s\033[0m otherwise we write to the global scope (you can also \`declare\` it in the global scope)" "$variableName"
-			printStackTrace
-			exit 1
+		if ! declare -p "$variableName" &>/dev/null; then
+			traceAndDie "variable \033[0;36m%s\033[0m must be declared before use" "$variableName"
 		fi
-	done
+	done || return $?
 }
 
 function checkPathIsInsideOf() {
@@ -362,4 +382,44 @@ function checkPathNamedIsInsideOf() {
 
 function exitIfPathNamedIsOutsideOf() {
 	checkPathNamedIsInsideOf "$@" || exit $?
+}
+
+function exitIfPathNamedIsOutsideOfCurrentDir() {
+	if ! [[ -v currentDir ]]; then
+		local currentDir
+		currentDir=$(pwd) || die "could not determine currentDir, maybe it does not exist anymore?"
+		local -r currentDir
+	fi
+	checkPathNamedIsInsideOf "$@" "$currentDir" || exit $?
+}
+
+getCallerFuncNameButIgnore() {
+	local -a skipNames=("$@")
+	# 0 is getCallerFuncNameButIgnore itself, 1 is its caller and we want to get the caller of the caller
+	local index=2
+	local funcName skip name
+
+	while ((index < ${#FUNCNAME[@]})); do
+		funcName=${FUNCNAME[$index]}
+		skip=false
+
+		if [[ $funcName == "source" ]]; then
+			skip=true
+		else
+			for name in "${skipNames[@]}"; do
+				if [[ $funcName == "$name" ]]; then
+					skip=true
+					break
+				fi
+			done || return $?
+		fi
+
+		if [[ $skip == false ]]; then
+			echo "$funcName"
+			return 0
+		fi
+		((++index))
+	done || return $?
+
+	echo "<could not determine function name, see stacktrace below>"
 }

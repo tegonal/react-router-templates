@@ -6,7 +6,7 @@
 #  \__/\__/\_, /\___/_//_/\_,_/_/         It is licensed under Apache License 2.0
 #         /___/                           Please report bugs and contribute back your improvements
 #
-#                                         Version: v4.12.0
+#                                         Version: v6.0.0
 #
 #######  Description  #############
 #
@@ -26,7 +26,7 @@
 #    dir_of_tegonal_scripts="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null && pwd 2>/dev/null)/../lib/tegonal-scripts/src"
 #    source "$dir_of_tegonal_scripts/setup_tegonal_scripts.sh" "$dir_of_tegonal_scripts"
 #
-#    source "$dir_of_tegonal_scripts/utility/update-bash-docu.sh"
+#    sourceOnce "$dir_of_tegonal_scripts/utility/update-bash-docu.sh"
 #
 #    find . -name "*.sh" \
 #    	-not -name "*.doc.sh" \
@@ -55,7 +55,7 @@ function updateBashDocumentation() {
 	parseFnArgs params "$@" || return $?
 
 	local snippet pathWithoutExtension
-	pathWithoutExtension=${script::-3} || die "could not determine path without extension for script %s and %id" "$script" "$id"
+	pathWithoutExtension=${script::-3} || die "could not determine path without extension for script %s and %s" "$script" "$id"
 	snippet=$(cat "${pathWithoutExtension}.doc.sh") || die "could not cat %s" "${pathWithoutExtension}.doc.sh"
 
 	local bashDocumentation markdownSnippet
