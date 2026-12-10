@@ -6,7 +6,7 @@
 #  \__/\__/\_, /\___/_//_/\_,_/_/         It is licensed under Apache License 2.0
 #         /___/                           Please report bugs and contribute back your improvements
 #
-#                                         Version: v4.12.0
+#                                         Version: v6.0.0
 #######  Description  #############
 #
 #  function which searches for *.sh files within defined paths (directories or a single *.sh) and
@@ -17,17 +17,16 @@
 #    #!/usr/bin/env bash
 #    set -euo pipefail
 #    shopt -s inherit_errexit || { echo >&2 "please update to bash 5, see errors above" && exit 1; }
+#    scriptsDir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null && pwd 2>/dev/null)"
 #    # Assumes tegonal's scripts were fetched with gt - adjust location accordingly
-#    dir_of_tegonal_scripts="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null && pwd 2>/dev/null)/../lib/tegonal-scripts/src"
+#    dir_of_tegonal_scripts="$scriptsDir/../lib/tegonal-scripts/src"
 #    source "$dir_of_tegonal_scripts/setup_tegonal_scripts.sh" "$dir_of_tegonal_scripts"
-#
-#    source "$dir_of_tegonal_scripts/qa/run-shellcheck.sh"
+#    sourceOnce "$dir_of_tegonal_scripts/qa/run-shellcheck.sh"
 #
 #    # shellcheck disable=SC2034   # is passed by name to runShellcheck
 #    declare -a dirs=(
-#    	"$dir_of_tegonal_scripts"
-#    	"$dir_of_tegonal_scripts/../scripts"
-#    	"$dir_of_tegonal_scripts/../spec"
+#    	"$scriptsDir"
+#    	"$scriptsDir/../spec"
 #    )
 #    declare sourcePath="$dir_of_tegonal_scripts"
 #    runShellcheck dirs "$sourcePath"
@@ -45,9 +44,9 @@ if ! [[ -v dir_of_tegonal_scripts ]]; then
 	dir_of_tegonal_scripts="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null && pwd 2>/dev/null)/.."
 	source "$dir_of_tegonal_scripts/setup_tegonal_scripts.sh" "$dir_of_tegonal_scripts"
 fi
+sourceOnce "$dir_of_tegonal_scripts/utility/array-utils.sh"
 sourceOnce "$dir_of_tegonal_scripts/utility/checks.sh"
 sourceOnce "$dir_of_tegonal_scripts/utility/recursive-declare-p.sh"
-sourceOnce "$dir_of_tegonal_scripts/utility/array-utils.sh"
 
 function runShellcheck() {
 	exitIfCommandDoesNotExist "shellcheck" "execute $dir_of_tegonal_scripts/ci/install-shellcheck.sh (if pulled) or see https://github.com/koalaman/shellcheck#installing"
@@ -61,17 +60,21 @@ function runShellcheck() {
 		exit 9
 	fi
 	local -rn runShellcheck_paths=$1
-	local -r sourcePath=$2
+	local -r runShellcheck_sourcePath=$2
 	shift 2 || traceAndDie "could not shift by 2"
 
 	exitIfArgIsNotArrayOrIsEmpty runShellcheck_paths 1
 
+	# we copy the array so that we don't have to prefix every variable in this function to avoid name clashes
+	local -ra paths=("${runShellcheck_paths[@]}")
+	local -r sourcePath=$runShellcheck_sourcePath
+
 	local path
-	for path in "${runShellcheck_paths[@]}"; do
+	for path in "${paths[@]}"; do
 		if ! find "$path" -maxdepth 1 -path "$path" >/dev/null; then
 			die "cannot find in path %s, see above" "$path"
 		fi
-	done
+	done || return $?
 
 	shellcheck --version
 
@@ -97,7 +100,7 @@ function runShellcheck() {
 		fi
 		printf "."
 	done < <(
-		find "${runShellcheck_paths[@]}" -name '*.sh' "$@" -print0 ||
+		find "${paths[@]}" -name '*.sh' "$@" -print0 ||
 			# `while read` will fail because there is no \0
 			true
 	); then
@@ -111,9 +114,9 @@ function runShellcheck() {
 	elif ((fileCounter == 0)); then
 		die "looks suspicious, no files where analysed (%s symlinks skipped), watch out for errors above" "$skipped"
 	else
-		local runShellcheck_paths_as_string
-		runShellcheck_paths_as_string=$(joinByChar $'\n' "${runShellcheck_paths[@]}")
-		logSuccess "no shellcheck issues found, analysed %s files (%s symlinks skipped) in paths:\n%s" "$fileCounter" "$skipped" "$runShellcheck_paths_as_string"
+		local paths_as_string
+		paths_as_string=$(joinByChar $'\n' "${paths[@]}")
+		logSuccess "no shellcheck issues found, analysed %s files (%s symlinks skipped) in paths:\n%s" "$fileCounter" "$skipped" "$paths_as_string"
 	fi
 }
 
@@ -129,8 +132,8 @@ function runShellcheckPullHooks() {
 	shift 1 || traceAndDie "could not shift by 1"
 
 	local sourcePath=""
-	if (($# == 2)); then
-		sourcePath=$2
+	if (($# == 1)); then
+		sourcePath=$1
 		shift 1 || traceAndDie "could not shift by 1"
 	else
 		sourcePath="$dir_of_tegonal_scripts"

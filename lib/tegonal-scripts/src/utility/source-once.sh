@@ -7,7 +7,7 @@
 #  \__/\__/\_, /\___/_//_/\_,_/_/         It is licensed under Apache License 2.0
 #         /___/                           Please report bugs and contribute back your improvements
 #
-#                                         Version: v4.12.0
+#                                         Version: v6.0.0
 #######  Description  #############
 #
 #  Utility functions to source files but only if a certain guard is not defined. Sourcing happens inside the functions
@@ -22,7 +22,7 @@
 #    dir_of_tegonal_scripts="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null && pwd 2>/dev/null)/../lib/tegonal-scripts/src"
 #    source "$dir_of_tegonal_scripts/setup_tegonal_scripts.sh" "$dir_of_tegonal_scripts"
 #
-#    source "$dir_of_tegonal_scripts/utility/source-once.sh"
+#    sourceOnce "$dir_of_tegonal_scripts/utility/source-once.sh"
 #
 #    sourceOnce "foo.sh"           # creates a variable named sourceOnceGuard_foo__sh which acts as guard and sources foo.sh
 #    sourceOnce "foo.sh"           # will source nothing as sourceOnceGuard_foo__sh is already defined
@@ -59,7 +59,7 @@ function determineSourceOnceGuard() {
 
 function sourceOnce_exitIfNotAtLeastOneArg() {
 	if (($# < 1)); then
-		printf >&2 "you need to pass at least the file you want to source to sourceOnce in \033[0;36m%s\033[0m\nFollowing a description of the parameters:" "${BASH_SOURCE[1]}"
+		printf >&2 "you need to pass at least the file you want to source to sourceOnce/Always in \033[0;36m%s\033[0m\nFollowing a description of the parameters:" "${BASH_SOURCE[1]}"
 		echo >&2 '1. file       the file to source'
 		echo >&2 '2... args...  additional parameters which are passed to the source command'
 		printStackTraced
@@ -91,7 +91,7 @@ function sourceOnce() {
 		declare __SOURCED__=true
 		# we know that shellcheck cannot follow the non-constant source we don't know the source and thus cannot help out
 		# shellcheck disable=SC1090
-		source "$sourceOnce_file" "$@" || die "there was an error sourcing %s, see above" "$sourceOnce_file"
+		source "$sourceOnce_file" "$@" || traceAndDie "there was an error sourcing %s, see above" "$sourceOnce_file"
 		unset __SOURCED__
 	fi
 }
